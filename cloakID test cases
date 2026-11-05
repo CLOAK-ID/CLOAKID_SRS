@@ -1,0 +1,416 @@
+# CLOAKID: Test Case Document
+
+| **Project** | CLOAKID: Secure PII/SPII Data Sharing Platform |
+| **Based on** | CLOAKID Software Requirements Specification (SRS) |
+| **Course / Subject** | ADSS |
+| **Submitted to** | Sir Umar Rashid |
+| **University** | Quaid-i-Azam University, Islamabad |
+| **Team** | Muskan Ali (04072414030), Hasnain Shabbir (04072414042), Moazzam (04072414049), Hajra Kareem (04072414023) |
+| **Document version** | 1.0 |
+
+---
+
+## 1. Introduction
+
+### 1.1 Purpose
+This document defines the test cases used to verify that the CLOAKID system meets the requirements stated in its SRS. It covers the functional behavior of the Sender, Receiver, System and Admin actors, the business rules, and the key non-functional constraints (security, compatibility, performance, usability).
+
+### 1.2 Scope
+In scope: registration, email verification, login with MFA, receiver validation, image and form sharing, redaction, preview, access controls, secure sending, receiver viewing, progressive disclosure requests, sender management (modify, revoke, re-grant, delete), resharing, expiry and view-limit enforcement, 2-hour grace period and auto-deletion, watermarking, audit logs, notifications, admin functions.
+
+Out of scope (per SRS "What CLOAKID does not cover"): public file sharing, anonymous users, social media, general cloud storage, long-term storage, real-time messaging, collaborative editing, sharing with unverified users, and third-party email provider internals.
+
+### 1.3 Test Environment
+
+| Item | Details |
+|---|---|
+| Application type | Web application |
+| Browsers | Google Chrome, Mozilla Firefox, Microsoft Edge (latest stable versions) |
+| Network | Continuous internet connection required |
+| Test accounts | Sender A, Receiver B (verified), Receiver C (verified), User D (registered but unverified), Admin |
+| Email | Working test mailbox for each account |
+| Test data | Sample image (JPG/PNG), sample ID-card image, sample form templates, oversized file, unsupported file type |
+
+### 1.4 Conventions
+
+- **ID format:** `TC-<MODULE>-<NN>`
+- **Priority:** High (H), Medium (M), Low (L)
+- **Type:** F = Functional, N = Negative, B = Boundary, S = Security, U = Usability, C = Compatibility, P = Performance
+- **Status column:** to be filled during execution (Pass / Fail / Blocked / Not Run). All cases are initially "Not Run".
+
+### 1.5 Default values taken from the SRS
+
+| Setting | Default |
+|---|---|
+| Expiry time | 12 hours |
+| View limit | Unlimited within the allowed time |
+| Reshare permission | No (with warning to sender when enabled) |
+| Watermark | Mandatory (custom text, or default: purpose + "NOT VALID FOR OTHER PURPOSES") |
+| Grace period after expiry | 2 hours, then permanent deletion |
+| Receiver download | Not allowed |
+
+---
+
+## 2. Test Cases
+
+### 2.1 Registration (Sender): `REG`
+*SRS: Sender Use Case 1. Precondition: user has no existing account.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-REG-01 | Register with valid details | 1. Open registration page. 2. Enter valid name, unique email, strong password. 3. Submit. | Account is created in unverified state; verification email is sent. | H | F | Not Run |
+| TC-REG-02 | Register with already registered email | Enter an email that already has an account and submit. | Registration rejected with a clear "email already exists" message; no duplicate account. | H | N | Not Run |
+| TC-REG-03 | Empty mandatory fields | Leave name, email or password blank and submit. | Validation errors shown per field; account not created. | H | N | Not Run |
+| TC-REG-04 | Invalid email format | Enter `user@@mail` or `usermail.com`. | Email format validation error shown. | M | N | Not Run |
+| TC-REG-05 | Weak password | Enter a short or common password (e.g. `123`). | Password policy error shown; account not created. | M | N | Not Run |
+| TC-REG-06 | Password is not stored in plain text | Register, then inspect the stored credential (DB / test inspection). | Password stored only as a salted hash. | H | S | Not Run |
+| TC-REG-07 | Input sanitization | Enter `<script>alert(1)</script>` in the name field. | Input is rejected or safely escaped; no script runs. | M | S | Not Run |
+
+### 2.2 Email Verification: `VER`
+*SRS: Sender Use Case 2.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-VER-01 | Verify with valid link/OTP | Register, open email, click the link (or enter OTP). | Token validated; account activated; user can log in. | H | F | Not Run |
+| TC-VER-02 | Expired verification token | Use a link/OTP after its validity window. | Verification fails; option to resend is offered. | H | N | Not Run |
+| TC-VER-03 | Invalid or tampered token | Modify the token in the link and open it. | Verification rejected; account remains unverified. | H | S | Not Run |
+| TC-VER-04 | Reuse of already used token | Click the same verification link twice. | Second attempt is rejected or shows "already verified". | M | N | Not Run |
+| TC-VER-05 | Resend verification email | Click "Resend" on the unverified screen. | New email sent; previous token invalidated. | M | F | Not Run |
+| TC-VER-06 | Login before verification | Try to log in with an unverified account (User D). | Login blocked with a "verify your email" message. | H | N | Not Run |
+
+### 2.3 Login and Multi-Factor Authentication: `LOG`
+*SRS: Sender Use Case 3, Receiver Use Case 1, Distinguished Feature 4.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-LOG-01 | Login with valid credentials and MFA | Enter valid email/password, then the correct MFA code. | Session created; dashboard shown. | H | F | Not Run |
+| TC-LOG-02 | Wrong password | Enter valid email with wrong password. | Login rejected; generic error (does not reveal which field is wrong). | H | N | Not Run |
+| TC-LOG-03 | Unregistered email | Enter an email that has no account. | Login rejected with generic error. | M | N | Not Run |
+| TC-LOG-04 | Wrong MFA code | Enter correct password but an incorrect MFA code. | Access denied; no session created. | H | S | Not Run |
+| TC-LOG-05 | Expired MFA code | Wait past the code validity, then enter it. | Code rejected; user can request a new one. | M | N | Not Run |
+| TC-LOG-06 | Repeated failed logins | Enter wrong password several times in a row. | Account/IP is temporarily locked or throttled; message displayed. | M | S | Not Run |
+| TC-LOG-07 | Logout invalidates session | Log in, log out, press browser Back. | Protected pages are not accessible; login required again. | H | S | Not Run |
+| TC-LOG-08 | Session timeout | Stay idle beyond the session timeout. | Session expires; user redirected to login. | M | S | Not Run |
+| TC-LOG-09 | Direct URL access without login | Open a dashboard or shared-data URL while logged out. | Redirected to login; no data shown. | H | S | Not Run |
+
+### 2.4 Initiate Sharing and Receiver Validation: `INI`
+*SRS: Sender Use Case 4, System Use Case 1. Precondition: sender is logged in.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-INI-01 | Valid verified receiver | Click "Send Data", enter Receiver B's email. | System validates receiver and shows B's profile to the sender for confirmation. | H | F | Not Run |
+| TC-INI-02 | Receiver not registered | Enter an email with no CLOAKID account. | Sharing stopped; message that the receiver must be a verified user. | H | N | Not Run |
+| TC-INI-03 | Receiver registered but unverified | Enter User D's email. | Sharing stopped; unverified receiver is not allowed. | H | N | Not Run |
+| TC-INI-04 | Invalid email format | Enter a malformed email. | Validation error; no lookup performed. | M | N | Not Run |
+| TC-INI-05 | Sender enters own email | Enter Sender A's own email. | Rejected or clearly handled (sharing to self not allowed). | L | N | Not Run |
+| TC-INI-06 | Sender confirms receiver identity | After the profile is displayed, confirm. | Flow proceeds to "Select Sharing Mode". | H | F | Not Run |
+| TC-INI-07 | Sender rejects displayed profile | After the profile is displayed, cancel / change email. | Process does not continue; sender can re-enter a different receiver. | M | F | Not Run |
+| TC-INI-08 | Cannot skip validation | Try to open the "Select Sharing Mode" page by URL without validating a receiver. | Access blocked; user returned to the start of the flow. | M | S | Not Run |
+
+### 2.5 Sharing Mode, Upload and Create Data: `UPL`
+*SRS: Sender Use Cases 5 and 6.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-UPL-01 | Choose Image mode | Select "Image format". | Image upload/capture interface loads. | H | F | Not Run |
+| TC-UPL-02 | Choose Form/Template mode | Select "Use templates". | Pre-built and custom template options load. | H | F | Not Run |
+| TC-UPL-03 | Upload valid image | Upload a valid JPG/PNG. | Image uploaded and displayed in the editor. | H | F | Not Run |
+| TC-UPL-04 | Capture image from camera | Choose camera capture and allow permission. | Photo captured and loaded in the editor. | M | F | Not Run |
+| TC-UPL-05 | Camera permission denied | Deny the camera permission prompt. | Clear message shown; user can fall back to upload. | M | N | Not Run |
+| TC-UPL-06 | Unsupported file type | Upload an `.exe` or `.zip` file. | Upload rejected with a supported-formats message. | H | N | Not Run |
+| TC-UPL-07 | Oversized file | Upload a file above the maximum size limit. | Upload rejected with a size-limit message. | M | B | Not Run |
+| TC-UPL-08 | Corrupted image | Upload a corrupted image file. | Handled gracefully with an error; no crash. | L | N | Not Run |
+| TC-UPL-09 | Fill a pre-built template | Choose a pre-built template and fill all required fields. | Form data is saved and ready for the next step. | H | F | Not Run |
+| TC-UPL-10 | Create a custom form | Build a custom form with several fields and fill it. | Custom form is created and its data saved. | M | F | Not Run |
+| TC-UPL-11 | Required template field empty | Leave a required field blank and continue. | Validation error; user cannot proceed. | M | N | Not Run |
+| TC-UPL-12 | Continue without any data | Click Next without uploading or filling anything. | Blocked with a "data required" message. | M | N | Not Run |
+
+### 2.6 Redaction: `RED`
+*SRS: Sender Use Case 7. Precondition: data is in image format.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-RED-01 | Blur a selected region | Select a region and apply blur. | Region is blurred; the rest of the image is unchanged. | H | F | Not Run |
+| TC-RED-02 | Pixelate a selected region | Select a region and apply pixelate. | Region is pixelated. | H | F | Not Run |
+| TC-RED-03 | Hide a selected region | Select a region and apply hide/solid cover. | Region is fully covered. | H | F | Not Run |
+| TC-RED-04 | Multiple regions | Redact two or more different regions. | All regions are redacted independently. | M | F | Not Run |
+| TC-RED-05 | Preview redaction | Click preview after redacting. | Preview shows redacted result accurately. | H | F | Not Run |
+| TC-RED-06 | Redaction is irreversible for the receiver | Open the received image and try to inspect the underlying file (zoom, "inspect element", download the image source). | Original sensitive pixels cannot be recovered; the receiver gets only the redacted version. | H | S | Not Run |
+| TC-RED-07 | Redaction control for form mode | Open a form-mode share. | Redaction tools are not offered for forms (image-only per SRS), or sensitive fields can be withheld per design. | L | F | Not Run |
+| TC-RED-08 | Redact then undo / change | Apply a redaction and undo/reset it before sending. | Undo restores the area in the sender's editor only. | M | U | Not Run |
+| TC-RED-09 | Specify purpose of sharing | Enter the purpose text in the redaction flow. | Purpose is saved and used for the default watermark. | H | F | Not Run |
+| TC-RED-10 | Default watermark applied | Do not enter a custom watermark. | Watermark = purpose + "NOT VALID FOR OTHER PURPOSES". | H | F | Not Run |
+
+### 2.7 Preview Data: `PRV`
+*SRS: Sender Use Case 8.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-PRV-01 | Preview shows the receiver's view | Open preview after redaction and watermark. | Preview matches exactly what the receiver will see (redactions + watermark). | H | F | Not Run |
+| TC-PRV-02 | Sender confirms preview | Click confirm on preview. | Flow proceeds to "Set Access Controls". | H | F | Not Run |
+| TC-PRV-03 | Go back and edit from preview | Click back/edit from preview, change the redaction, preview again. | Updated changes are reflected in the new preview. | M | F | Not Run |
+| TC-PRV-04 | Preview does not consume views | Open preview several times. | Receiver's view count is unaffected; nothing is sent. | M | F | Not Run |
+
+### 2.8 Access Controls: `ACC`
+*SRS: Sender Use Case 9, Distinguished Features 5 and 6.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-ACC-01 | Default values are pre-filled | Open the access controls screen. | Expiry = 12 hours; view limit = unlimited within time; reshare = No. | H | F | Not Run |
+| TC-ACC-02 | Set custom expiry time | Set expiry to 2 hours. | Value saved and shown in the summary. | H | F | Not Run |
+| TC-ACC-03 | Set a view limit | Set view limit to 3. | Value saved and enforced later. | H | F | Not Run |
+| TC-ACC-04 | Invalid expiry (zero / negative) | Enter 0 or -5 as expiry. | Rejected with validation error. | M | B | Not Run |
+| TC-ACC-05 | Invalid view limit (zero / non-numeric) | Enter 0 or "abc" as view limit. | Rejected with validation error. | M | B | Not Run |
+| TC-ACC-06 | Very large values | Enter an extremely large expiry/view value. | System caps or rejects per defined maximum. | L | B | Not Run |
+| TC-ACC-07 | Enable resharing shows warning | Switch reshare permission to Yes. | Warning is displayed to the sender before confirming. | H | F | Not Run |
+| TC-ACC-08 | Reshare restricted to named receivers | Enable resharing and add a pre-approved list. | Only listed receivers are allowed to be reshared to. | H | F | Not Run |
+| TC-ACC-09 | Custom watermark text | Enter a custom watermark. | Custom watermark replaces the default and appears in the preview. | H | F | Not Run |
+| TC-ACC-10 | Watermark is mandatory | Try to clear the watermark entirely. | System keeps the default watermark; cannot be left empty. | H | N | Not Run |
+
+### 2.9 Send Data: `SND`
+*SRS: Sender Use Case 10, System Use Cases 2 to 5.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-SND-01 | Send with all settings valid | Complete the flow and click Send. | Data shared; secure link/session generated; success message shown. | H | F | Not Run |
+| TC-SND-02 | Receiver is notified | After sending, check Receiver B's email and app. | Email and push notification received with access time and permissions. | H | F | Not Run |
+| TC-SND-03 | Data is encrypted before storage | Inspect stored data after sending. | Data is stored only in encrypted form. | H | S | Not Run |
+| TC-SND-04 | Transmission over HTTPS/TLS | Inspect network traffic during upload and view. | All requests use HTTPS (TLS); no plain HTTP. | H | S | Not Run |
+| TC-SND-05 | Temporary secure copy is created | Send data and inspect storage. | A temporary copy is created; receiver never accesses the sender's original. | H | F | Not Run |
+| TC-SND-06 | Watermark embedded in shared data | View the shared data as the receiver. | Watermark is permanently embedded and visible. | H | F | Not Run |
+| TC-SND-07 | Send without completing earlier steps | Try to call the send action without access controls set. | Blocked; user must complete required steps. | M | N | Not Run |
+| TC-SND-08 | Double click on Send | Click Send twice quickly. | Only one share session is created. | M | N | Not Run |
+| TC-SND-09 | Connection lost during sending | Disconnect the network while sending. | Clear error; no partial/unprotected share is created; sender can retry. | M | N | Not Run |
+| TC-SND-10 | Secure link cannot be guessed | Modify characters of a valid secure link. | Access is denied; no data is returned. | H | S | Not Run |
+
+### 2.10 Receiver: Notification and Viewing: `VIEW`
+*SRS: Receiver Use Cases 1 to 3, System Use Cases 6 and 7.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-VIEW-01 | Receiver logs in and sees the session | Log in as Receiver B. | Shared session appears on the dashboard with access time and permissions. | H | F | Not Run |
+| TC-VIEW-02 | View data via dashboard | Open the shared data from the dashboard. | Data displayed securely with watermark; redactions intact. | H | F | Not Run |
+| TC-VIEW-03 | View data via secure link | Click the secure link from email while logged in as B. | Data displayed after validation. | H | F | Not Run |
+| TC-VIEW-04 | Open link while logged out | Click the link without being logged in. | Login required first; data shown only after successful login. | H | S | Not Run |
+| TC-VIEW-05 | Wrong user opens the link | Log in as Receiver C and open the link meant for B. | Access denied; no data shown. | H | S | Not Run |
+| TC-VIEW-06 | Download blocked | Try right-click save, "Save as", or a download button. | No download option; save attempts are blocked. | H | S | Not Run |
+| TC-VIEW-07 | No permanent storage | After viewing, check browser cache / local storage. | No decrypted copy remains stored locally. | H | S | Not Run |
+| TC-VIEW-08 | Remaining views and time shown | Open the shared item. | Remaining views and time are displayed to the receiver. | M | F | Not Run |
+| TC-VIEW-09 | Data is decrypted only at view time | Inspect server storage while data is idle. | Stored data stays encrypted; decryption happens only on a valid request. | H | S | Not Run |
+| TC-VIEW-10 | Sender notified per view | Receiver B views the data once. | Sender receives a notification for that view. | H | F | Not Run |
+| TC-VIEW-11 | Screenshot deterrent | Take a screenshot of the viewed data. | Watermark is visible in the screenshot (traceability). | M | S | Not Run |
+
+### 2.11 Progressive Disclosure and Access Requests: `REQ`
+*SRS: Receiver Use Cases 4 to 7, Sender Use Case 17, Distinguished Feature 1.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-REQ-01 | Request more access when limit reached | Exhaust the view limit, click "Request more access". | Request sent to the sender; receiver sees "awaiting response". | H | F | Not Run |
+| TC-REQ-02 | Request more access near expiry | With little time/views left, click request. | Request is sent to the sender. | M | F | Not Run |
+| TC-REQ-03 | Request option shown at wrong time | Open data with plenty of views and time left. | Request option is not shown or is handled per design. | L | F | Not Run |
+| TC-REQ-04 | Mark a redacted area for reveal | Select a hidden region on the image and submit. | Request containing the marked area is sent to the sender. | H | F | Not Run |
+| TC-REQ-05 | Reveal request in form mode | Use the permission form on a form-mode share. | Request for more field information is sent to the sender. | M | F | Not Run |
+| TC-REQ-06 | Mark an area that is not redacted | Try to mark an already visible area. | Not allowed, or flagged as not applicable. | L | N | Not Run |
+| TC-REQ-07 | Sender approves a request | Sender opens the request and approves. | Permissions/data updated; receiver notified of acceptance. | H | F | Not Run |
+| TC-REQ-08 | Sender rejects a request | Sender rejects the request. | Receiver is notified of the rejection; permissions unchanged. | H | F | Not Run |
+| TC-REQ-09 | Receiver views updated data | After approval, receiver reopens the link/dashboard. | Updated data (revealed area/extended access) is shown. | H | F | Not Run |
+| TC-REQ-10 | Revealed area appears only after approval | Before the sender approves, inspect the data. | Hidden area remains hidden; no unrevealed data leaks. | H | S | Not Run |
+| TC-REQ-11 | Duplicate requests | Submit the same request multiple times. | Duplicates are handled (merged or limited); sender is not spammed. | L | N | Not Run |
+
+### 2.12 Sender Management of Shared Data: `MGT`
+*SRS: Sender Use Cases 11 to 16.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-MGT-01 | View active shares | Open "Manage Shared Data". | All active shares are listed with status, receiver, expiry and views. | H | F | Not Run |
+| TC-MGT-02 | Modify expiry time | Change expiry on an active share. | New expiry is applied and enforced. | H | F | Not Run |
+| TC-MGT-03 | Modify view limit | Increase or decrease the view limit. | New limit applied and enforced. | H | F | Not Run |
+| TC-MGT-04 | Update permissions (reshare) | Enable or disable resharing on an active share. | Permission updated and enforced. | M | F | Not Run |
+| TC-MGT-05 | Update redactions after sharing | Change redacted areas on an existing share. | Updated redactions apply to the receiver's next view. | M | F | Not Run |
+| TC-MGT-06 | Revoke access | Select a share and click Revoke. | Receiver's access is blocked immediately; link is invalidated. | H | F | Not Run |
+| TC-MGT-07 | Revoked link no longer works | After revoking, receiver opens the old link. | Access denied with a message; no data displayed. | H | S | Not Run |
+| TC-MGT-08 | Revoke while receiver is viewing | Revoke while the receiver has the data open. | Receiver's session ends on the next request/refresh; data no longer accessible. | H | S | Not Run |
+| TC-MGT-09 | Re-grant access | Select a revoked share and re-activate it. | Receiver can access again within the restored permissions. | H | F | Not Run |
+| TC-MGT-10 | Re-grant with more time/views | Re-grant while increasing time and views. | New limits applied. | M | F | Not Run |
+| TC-MGT-11 | Delete a shared session | Select delete and confirm. | Session and associated data removed; receiver can no longer access it. | H | F | Not Run |
+| TC-MGT-12 | Delete confirmation prompt | Click delete. | Confirmation dialog appears before permanent removal. | M | U | Not Run |
+| TC-MGT-13 | Sender cannot manage another sender's share | Log in as another user and try to open Sender A's share-management URL. | Access denied. | H | S | Not Run |
+| TC-MGT-14 | Access change reflected in real time | Modify access while receiver has the dashboard open. | Receiver sees updated permissions on next action/refresh. | M | F | Not Run |
+
+### 2.13 View Limit and Expiry Enforcement: `SYS`
+*SRS: System Use Cases 7 to 9, Distinguished Feature 5, Business Rules.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-SYS-01 | View count decrements per view | Set limit to 3; receiver views once. | Remaining views show 2; sender notified. | H | F | Not Run |
+| TC-SYS-02 | Access blocked at zero views | Receiver views 3 times, then tries a 4th time. | 4th view denied; request-more-access option shown. | H | F | Not Run |
+| TC-SYS-03 | Boundary: last allowed view | Use exactly the last remaining view. | View succeeds; count reaches 0; following attempt blocked. | H | B | Not Run |
+| TC-SYS-04 | Unlimited views within time | Leave view limit as default; view many times before expiry. | All views allowed until expiry. | M | F | Not Run |
+| TC-SYS-05 | Access blocked at expiry | Wait until the expiry time passes. | Access blocked immediately after expiry. | H | F | Not Run |
+| TC-SYS-06 | Boundary: just before expiry | View one minute before expiry. | View allowed. | M | B | Not Run |
+| TC-SYS-07 | Expiry while viewing | Keep the data open until the expiry time. | Display ends or access is blocked at the next action. | M | B | Not Run |
+| TC-SYS-08 | Tamper with device clock | Change the receiver's system clock backwards. | Enforcement uses server time; expiry still applies. | H | S | Not Run |
+| TC-SYS-09 | Grace period: sender extends access | After expiry but within 2 hours, sender extends time. | Access restored; data not deleted. | H | F | Not Run |
+| TC-SYS-10 | Grace period: receiver requests access | Within 2 hours of expiry, receiver requests more time and the sender approves. | Access regained. | H | F | Not Run |
+| TC-SYS-11 | Data deleted after 2-hour grace period | Expire the share; take no action for 2 hours. | Data and its original copy are permanently deleted. | H | F | Not Run |
+| TC-SYS-12 | Boundary: 1h59m vs 2h01m after expiry | Attempt recovery at both times. | Recovery works at 1h59m; fails at 2h01m. | H | B | Not Run |
+| TC-SYS-13 | Restart required after deletion | After auto-deletion, the sender tries to re-grant. | Not possible; the sender must start a new share. | H | F | Not Run |
+| TC-SYS-14 | Deleted data cannot be recovered | Search the storage/backups after deletion. | No trace of the data remains. | H | S | Not Run |
+| TC-SYS-15 | Notifications around expiry | Wait for expiry. | Relevant parties are notified per design. | L | F | Not Run |
+
+### 2.14 Resharing and Traceability: `RSH`
+*SRS: Distinguished Feature 6, Sender Use Case 18.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-RSH-01 | Reshare disabled by default | Receiver B tries to forward the shared data. | No reshare option; forwarding is blocked. | H | S | Not Run |
+| TC-RSH-02 | Reshare to a pre-approved receiver | Sender allows resharing to C only; B reshares to C. | Share succeeds; C gets a notification. | H | F | Not Run |
+| TC-RSH-03 | Reshare to a non-approved receiver | B tries to reshare to a user not on the approved list. | Reshare blocked. | H | N | Not Run |
+| TC-RSH-04 | Reshare open to any verified user | Sender allows reshare to any verified account. | B can reshare only to verified accounts; unverified are rejected. | M | F | Not Run |
+| TC-RSH-05 | Sender notified of reshare | B reshares the data. | Sender is notified with receiver email and timestamp. | H | F | Not Run |
+| TC-RSH-06 | Reshare logged | Open the audit log after a reshare. | Entry shows who reshared, to whom, and when. | H | F | Not Run |
+| TC-RSH-07 | Revoke the reshared recipient | Sender revokes access for the reshared email. | The reshared recipient loses access immediately. | H | F | Not Run |
+| TC-RSH-08 | Reshared copy keeps restrictions | C opens the reshared data. | Watermark, redactions, expiry and no-download rules still apply. | H | S | Not Run |
+
+### 2.15 Audit Logs and Notifications: `AUD`
+*SRS: Sender Use Cases 15 and 18, System Use Cases 10 and 11, Distinguished Feature 7.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-AUD-01 | Log entry on send | Send data. | Log records the send action with a timestamp. | H | F | Not Run |
+| TC-AUD-02 | Log entry on every view | Receiver views the data. | Log shows receiver email, timestamp and view count. | H | F | Not Run |
+| TC-AUD-03 | Log of requests and decisions | Make a request and approve/reject it. | Both the request and the decision are logged. | M | F | Not Run |
+| TC-AUD-04 | Log of sender actions | Modify, revoke, re-grant, delete. | Each action is recorded. | M | F | Not Run |
+| TC-AUD-05 | Logs are tamper-proof | Attempt to edit or delete a log entry as a sender or receiver. | Not possible; logs are read-only for users. | H | S | Not Run |
+| TC-AUD-06 | Logs visible only to the owner | Another user tries to open Sender A's logs. | Access denied. | H | S | Not Run |
+| TC-AUD-07 | Sender notification for view | Receiver views. | Notification delivered to the sender. | H | F | Not Run |
+| TC-AUD-08 | Sender notification for request | Receiver submits a request. | Notification delivered to the sender. | H | F | Not Run |
+| TC-AUD-09 | Receiver notification for decision | Sender approves or rejects. | Receiver notified of the decision. | H | F | Not Run |
+| TC-AUD-10 | Email service down | Simulate email service failure. | Failure handled gracefully; in-app notification still works; retry or error logged. | M | N | Not Run |
+
+### 2.16 Admin: `ADM`
+*SRS: Admin actor, use case diagram (Login, Monitor system activity, Manage users).*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-ADM-01 | Admin login | Log in with admin credentials. | Admin dashboard displayed. | H | F | Not Run |
+| TC-ADM-02 | Monitor system activity | Open the activity monitoring page. | System-wide activity shown without exposing the actual shared content. | H | F | Not Run |
+| TC-ADM-03 | Manage users (suspend/remove) | Suspend a user from the admin panel. | The user cannot log in; the action is logged. | M | F | Not Run |
+| TC-ADM-04 | Admin cannot read shared data | Try to open a user's shared content as admin. | Content not viewable by admin. | H | S | Not Run |
+| TC-ADM-05 | Normal user cannot reach the admin panel | Open the admin URL as a normal user. | Access denied. | H | S | Not Run |
+| TC-ADM-06 | Receive and review feedback | Submit feedback as a user; check as admin. | Feedback appears in the admin view. | L | F | Not Run |
+
+### 2.17 Non-Functional Tests: `NFR`
+*SRS: Operating Environment, Constraints, Assumptions.*
+
+| ID | Scenario | Steps | Expected Result | Priority | Type | Status |
+|---|---|---|---|---|---|---|
+| TC-NFR-01 | Chrome compatibility | Run the main flow (register to view) in Chrome. | All features work correctly. | H | C | Not Run |
+| TC-NFR-02 | Firefox compatibility | Run the main flow in Firefox. | All features work correctly. | H | C | Not Run |
+| TC-NFR-03 | Edge compatibility | Run the main flow in Edge. | All features work correctly. | H | C | Not Run |
+| TC-NFR-04 | Responsive layout | Open the app on mobile/tablet viewport sizes. | Layout is usable without loss of function. | L | U | Not Run |
+| TC-NFR-05 | No internet connection | Disconnect the network while using the app. | Clear offline message; no data exposed; no unsafe fallback. | M | N | Not Run |
+| TC-NFR-06 | SQL injection | Enter `' OR '1'='1` in login and email fields. | Rejected; no data leaked. | H | S | Not Run |
+| TC-NFR-07 | Cross-site scripting | Enter script payloads in text fields (purpose, watermark, names). | Payload is escaped; no script execution. | H | S | Not Run |
+| TC-NFR-08 | Access to files by direct URL | Try to access stored file paths directly. | Access denied; files are not publicly addressable. | H | S | Not Run |
+| TC-NFR-09 | Insecure direct object reference | Change the share ID in the URL to another user's. | Access denied. | H | S | Not Run |
+| TC-NFR-10 | Page load performance | Measure dashboard and view page load times. | Pages load within an acceptable time (e.g. under 3 seconds on a normal connection). | M | P | Not Run |
+| TC-NFR-11 | Concurrent users | Simulate multiple senders and receivers at once. | No errors; view counts remain accurate. | M | P | Not Run |
+| TC-NFR-12 | Concurrent views and view limit | Two receivers' sessions hit the last remaining view at the same time. | The view limit is not exceeded (no race condition). | H | P | Not Run |
+| TC-NFR-13 | Usability of the sharing flow | A new user completes the send flow without help. | Steps are clear; errors are understandable. | M | U | Not Run |
+| TC-NFR-14 | Large image processing | Redact and send a high-resolution image. | Processing completes without crash or visible timeouts. | L | P | Not Run |
+
+---
+
+## 3. Business Rule Verification
+
+| Business Rule (SRS) | Covered by |
+|---|---|
+| Sender always retains full control over shared data | TC-MGT-02 to 11 |
+| Receivers can only access data within the sender's permissions | TC-VIEW-05, TC-SYS-02, TC-SYS-05 |
+| Access can be modified or revoked anytime | TC-MGT-02, 03, 06, 07, 08 |
+| Access is controlled by expiry time and view limits | TC-SYS-01 to 08 |
+| After expiry, data is inaccessible until access is regained within 2 hours | TC-SYS-05, 09, 10 |
+| After the 2-hour deletion time, data is permanently removed | TC-SYS-11 to 14 |
+| Any request to reveal hidden data must be approved by the sender | TC-REQ-07, 08, 10 |
+| All actions are recorded for accountability | TC-AUD-01 to 06 |
+
+## 4. Requirements Traceability Matrix
+
+| SRS Use Case / Feature | Test Cases |
+|---|---|
+| Sender UC1 Register Account | TC-REG-01 to 07 |
+| Sender UC2 Verify Email | TC-VER-01 to 06 |
+| Sender UC3 / Receiver UC1 Login | TC-LOG-01 to 09 |
+| Sender UC4 Initiate Data Sharing | TC-INI-01 to 08 |
+| Sender UC5 Select Sharing Mode | TC-UPL-01, 02 |
+| Sender UC6 Upload / Create Data | TC-UPL-03 to 12 |
+| Sender UC7 Apply Redaction | TC-RED-01 to 10 |
+| Sender UC8 Preview Data | TC-PRV-01 to 04 |
+| Sender UC9 Set Access Controls | TC-ACC-01 to 10 |
+| Sender UC10 Send Data | TC-SND-01 to 10 |
+| Sender UC11 Manage Shared Data | TC-MGT-01, 13 |
+| Sender UC12 Modify Access Controls | TC-MGT-02 to 05, 14 |
+| Sender UC13 Revoke Access | TC-MGT-06 to 08 |
+| Sender UC14 Re-grant Access | TC-MGT-09, 10 |
+| Sender UC15 Track Activity | TC-AUD-01 to 06 |
+| Sender UC16 Delete Shared Session | TC-MGT-11, 12 |
+| Sender UC17 Respond to Access Request | TC-REQ-07, 08 |
+| Sender UC18 View Access and Log Permission | TC-AUD-07, TC-RSH-05, 06 |
+| Receiver UC2 Receive Notification | TC-SND-02, TC-VIEW-01 |
+| Receiver UC3 View Shared Data | TC-VIEW-02 to 11 |
+| Receiver UC4 Request More Access | TC-REQ-01 to 03, 11 |
+| Receiver UC5 Mark Area for Reveal | TC-REQ-04 to 06 |
+| Receiver UC6 Request Access to Marked Area | TC-REQ-04, 07, 08 |
+| Receiver UC7 View Updated Data | TC-REQ-09, 10 |
+| System UC1 Verify Receiver Identity | TC-INI-01 to 03 |
+| System UC2 Create Secure Copy | TC-SND-05 |
+| System UC3 Encrypt Data | TC-SND-03, 04 |
+| System UC4 Apply Watermarks | TC-RED-10, TC-ACC-09, 10, TC-SND-06 |
+| System UC5 Generate Session and Notifications | TC-SND-01, 02 |
+| System UC6 Decrypt Data at View Time | TC-VIEW-09 |
+| System UC7 Enforce View Limit | TC-SYS-01 to 04 |
+| System UC8 Enforce Expiry Time | TC-SYS-05 to 08 |
+| System UC9 Auto Delete Data | TC-SYS-09 to 14 |
+| System UC10 Track Activity and Audit Logs | TC-AUD-01 to 06 |
+| System UC11 Send Notifications | TC-AUD-07 to 10 |
+| Feature: Progressive disclosure | TC-REQ-01 to 11 |
+| Feature: Resharing limited by default | TC-RSH-01 to 08 |
+| Admin actor | TC-ADM-01 to 06 |
+| Operating environment / constraints | TC-NFR-01 to 14 |
+
+---
+
+## 5. Assumptions and Open Points for Clarification
+
+These points are unclear or inconsistent in the SRS. Test cases use the assumption shown; the expected results should be confirmed with the team or instructor.
+
+1. **Default expiry:** the SRS says 12 hours is the default but also says the sender sets it. Tests assume 12 hours is pre-filled and editable.
+2. **Redaction in form mode:** the SRS defines redaction for image format only. TC-RED-07 verifies the intended behavior for forms.
+3. **Admin use cases:** the SRS lists the Admin actor and diagram boxes (Login, Monitor System Activity, Manage Users) but no detailed use case specifications. TC-ADM tests are based on those responsibilities.
+4. **Receiver self-registration:** receivers must also be verified users. Tests reuse the registration and verification cases for receivers.
+5. **Grace period behavior:** the SRS says access is "disabled" at expiry and "restorable" for 2 hours. Tests assume both sender-extension and receiver-request recovery paths.
+6. **Thresholds** (password policy, maximum file size, lockout count, session timeout, performance targets) are not stated in the SRS and must be set before execution.
+
+## 6. Execution Summary (to be filled)
+
+| Module | Total | Pass | Fail | Blocked | Not Run |
+|---|---|---|---|---|---|
+| Registration | 7 | | | | 7 |
+| Email Verification | 6 | | | | 6 |
+| Login / MFA | 9 | | | | 9 |
+| Initiate Sharing | 8 | | | | 8 |
+| Upload / Create Data | 12 | | | | 12 |
+| Redaction | 10 | | | | 10 |
+| Preview | 4 | | | | 4 |
+| Access Controls | 10 | | | | 10 |
+| Send Data | 10 | | | | 10 |
+| Receiver Viewing | 11 | | | | 11 |
+| Access Requests | 11 | | | | 11 |
+| Sender Management | 14 | | | | 14 |
+| View / Expiry / Deletion | 15 | | | | 15 |
+| Resharing | 8 | | | | 8 |
+| Audit Logs / Notifications | 10 | | | | 10 |
+| Admin | 6 | | | | 6 |
+| Non-Functional | 14 | | | | 14 |
+| **Total** | **165** | | | | **165** |
