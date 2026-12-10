@@ -5,6 +5,7 @@ const express = require("express");
 const cors = require("cors");
 const connectDB = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
+const shareRoutes = require("./routes/shareRoutes");
 
 
 // Create Express application
@@ -14,6 +15,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use("/api/auth", authRoutes);
+app.use("/api/shares", shareRoutes);
 
 // Connect to MongoDB
 connectDB();

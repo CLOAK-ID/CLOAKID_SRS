@@ -30,9 +30,28 @@ const shareSchema = new mongoose.Schema(
             required: true
         },
 
+        // Initialization vector for file decryption
+        iv: {
+            type: String,
+            required: true
+        },
+
         expiryDate: {
             type: Date,
             required: true
+        },
+
+        // Authentication tag for file integrity
+        authTag: {
+            type: String,
+            required: true
+        },
+        
+        // Unique sharing token
+        shareToken: {
+            type: String,
+            required: true,
+            unique: true
         },
 
         maxViews: {
