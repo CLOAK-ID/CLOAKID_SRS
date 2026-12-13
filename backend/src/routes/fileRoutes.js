@@ -3,7 +3,7 @@ const router = express.Router();
 
 const upload = require("../middleware/upload");
 const fakeAuth = require("../middleware/fakeAuth"); // TEMPORARY: swap for Member A's authenticate later
-const { uploadFile } = require("../controllers/fileController");
+const { uploadFile, previewFile } = require("../controllers/fileController");
 
 // Wraps Multer so its errors become clean JSON responses.
 const handleUpload = (req, res, next) => {
@@ -22,5 +22,6 @@ const handleUpload = (req, res, next) => {
 
 // POST /api/files  ->  upload an image
 router.post("/", fakeAuth, handleUpload, uploadFile);
-
+// POST /api/files/:id/preview  ->  build the receiver's view
+router.post("/:id/preview", fakeAuth, previewFile);
 module.exports = router;
