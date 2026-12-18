@@ -8,6 +8,7 @@ const fileRoutes = require("./routes/fileRoutes");
 const requestRoutes = require("./routes/requestRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const formRoutes = require("./routes/formRoutes");
 const { startCleanup } = require("./services/cleanupService");
 
 // Create Express application
@@ -21,6 +22,7 @@ app.use("/api/files", fileRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api", requestRoutes);
+app.use("/api/forms", formRoutes);
 
 // Connect to MongoDB
 connectDB();
