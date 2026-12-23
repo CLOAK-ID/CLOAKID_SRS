@@ -19,7 +19,18 @@ const protect = (req, res, next) => {
         const token = authHeader.split(" ")[1];
 
         // Verify token
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(
+            token,
+            process.env.JWT_SECRET
+        );
+
+        // Validate user information
+        if (!decoded.id || !decoded.role) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid token payload"
+            });
+        }
 
         // Attach user information to request
         req.user = decoded;
